@@ -1,0 +1,222 @@
+{
+  "info": {
+    "name": "DriveEase Fleet Operations — Faculty Demo",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Complete Postman collection for DriveEase microservices routed through API Gateway (http://localhost:8080)."
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:8080" },
+    { "key": "jwt_token", "value": "" },
+    { "key": "last_booking_id", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth & Security (Review 1)",
+      "item": [
+        {
+          "name": "Register New Operator",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"demo_operator\",\n  \"password\": \"Demo@1234\"\n}"
+            },
+            "url": "{{base_url}}/auth/register"
+          }
+        },
+        {
+          "name": "Login (Auto-saves JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.token) { pm.collectionVariables.set('jwt_token', data.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"1234\"\n}"
+            },
+            "url": "{{base_url}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/auth/me"
+          }
+        },
+        {
+          "name": "Negative Test — Unauthorized Access (No JWT -> 401)",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/vehicles"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Vehicle Service (via Gateway)",
+      "item": [
+        {
+          "name": "Get All Vehicles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles"
+          }
+        },
+        {
+          "name": "Get Available Vehicles",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles/available"
+          }
+        },
+        {
+          "name": "Get Vehicle by Number (KA01AB2041)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles/number/KA01AB2041"
+          }
+        },
+        {
+          "name": "Add Vehicle",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleNumber\": \"MH14XY2026\",\n  \"type\": \"Sedan\",\n  \"manufacturer\": \"Hyundai\",\n  \"model\": \"Verna\",\n  \"fuelType\": \"Petrol\",\n  \"seatingCapacity\": 5,\n  \"dailyRate\": 2500,\n  \"status\": \"AVAILABLE\"\n}"
+            },
+            "url": "{{base_url}}/vehicles"
+          }
+        },
+        {
+          "name": "Update Vehicle Status (BOOKED)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles/KA01AB2041/status?status=BOOKED"
+          }
+        },
+        {
+          "name": "Update Vehicle Status (AVAILABLE)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles/KA01AB2041/status?status=AVAILABLE"
+          }
+        },
+        {
+          "name": "Negative Test — Non-Existent Vehicle (404)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/vehicles/number/INVALID999"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Booking Service & Feign Sync",
+      "item": [
+        {
+          "name": "Get All Bookings",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/bookings"
+          }
+        },
+        {
+          "name": "Create Booking (Auto-saves Booking ID & marks vehicle BOOKED)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.id) { pm.collectionVariables.set('last_booking_id', data.id); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Rohan Sharma\",\n  \"customerPhone\": \"9876543210\",\n  \"customerEmail\": \"rohan.sharma@example.in\",\n  \"pickupLocation\": \"Bengaluru\",\n  \"vehicleNumber\": \"KA01AB2041\",\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-03\"\n}"
+            },
+            "url": "{{base_url}}/bookings"
+          }
+        },
+        {
+          "name": "Negative Test — Duplicate Booking on BOOKED Vehicle (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Another Customer\",\n  \"customerPhone\": \"9876500000\",\n  \"pickupLocation\": \"Bengaluru\",\n  \"vehicleNumber\": \"KA01AB2041\",\n  \"startDate\": \"2026-12-01\",\n  \"endDate\": \"2026-12-02\"\n}"
+            },
+            "url": "{{base_url}}/bookings"
+          }
+        },
+        {
+          "name": "Cancel Booking (Soft-cancel CANCELLED + releases vehicle)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/bookings/{{last_booking_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Customers & Maintenance",
+      "item": [
+        {
+          "name": "Get All Customers",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/customers"
+          }
+        },
+        {
+          "name": "Get All Maintenance Records",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{jwt_token}}" }],
+            "url": "{{base_url}}/maintenance"
+          }
+        }
+      ]
+    }
+  ]
+}
